@@ -1,3 +1,14 @@
+/**
+*@file tic_tac_toe.c
+*@This is a simple yet entertaining and fun game with multiple levels of difficulty.
+*
+*This is a simple game where the player competes against the computer. It supports different levels of difficulty and includes functionality to save and to 
+*load the game state.
+*
+*@autor Constantin Petru
+*@date 2025-01-18
+*/
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <ctype.h>
@@ -6,13 +17,24 @@
 #include <conio.h>
 #include <string.h>
 
+/**
+*@struct GameState
+*@brief Structure to store the game state.
+*/
 typedef struct
 {
-    int level;
-    int score;
-    char Player;
-}GameState; //structure for the game state
+    int level;       /** <- The difficulty level of the game.*/
+    int score;       /** <- The player's score.*/
+    char Player;     /** <- The character chosed by the player*/   
+}GameState; 
 
+
+/***************************************************************
+ * @brief Saves the current game state to a file.
+ * 
+ * @param filename The name of the file to save the game state.
+ * @param state Pointer to the GameState structure to be saved.
+ ***************************************************************/
 void saveGameState(const char *filename, GameState *state) {
     FILE *file = fopen(filename, "wb");
     if (file == NULL) {
@@ -27,6 +49,12 @@ void saveGameState(const char *filename, GameState *state) {
     printf("Game state saved to %s\n", filename);
 }
 
+/************************************************************************
+ * @brief Loads the game state from a file.
+ * 
+ * @param filename The name of the file to load the game state from.
+ * @param state Pointer to the GameState structure to load the data into.
+ ************************************************************************/
 void loadGameState(const char *filename, GameState *state) {
     FILE *file = fopen(filename, "rb");
     if (file == NULL) {
@@ -41,15 +69,24 @@ void loadGameState(const char *filename, GameState *state) {
     printf("Game state loaded from %s\n", filename);
 }
 
-void ShowChart(unsigned int n,char board[][n]) //create the chart for tic tac toe
+
+
+/*******************************************
+ * @brief Displays the game board.
+ * 
+ * @param n The size of the board (n x n).
+ * @param board The game board.
+ *******************************************/
+void ShowChart(unsigned int n,char board[][n]) 
 {
-    for(unsigned int i = 0; i < n; i++)        
-    {
+    for(unsigned int i = 0; i < n; i++)          
+    {                                              
         for(unsigned int j = 0; j < n; j++)    
         {
             printf("%c | ", board[i][j]);      
-        }
+        }                                            
         printf("\n");
+        
         for(int j = 0; j < n; j++)
         {
             printf("--- ");
@@ -59,7 +96,15 @@ void ShowChart(unsigned int n,char board[][n]) //create the chart for tic tac to
     printf("\n");
 }
 
-void EraseChart(unsigned int n, char board[][n]) //cleans the chart
+
+/***************************************************************************
+ * @brief Clears the game board by replacing all cells with a space character.
+ * 
+ * @param n The size of the board (n x n).
+ * @param board The game board.
+ *  
+ **************************************************************************/
+void EraseChart(unsigned int n, char board[][n]) 
 {
     for(unsigned int i = 0; i < n; i++)
     {
@@ -70,33 +115,51 @@ void EraseChart(unsigned int n, char board[][n]) //cleans the chart
     }
 }
 
+
+
+/****************************************************
+ * @brief Allows the player to make a move.
+ * 
+ * @param n The size of the board (n x n).
+ * @param board The game board.
+ * @param Player The character chosen by the player.
+ ********************************************************/
+
 void PlayerMove(unsigned int n, char board[][n], char Player) //for player to position his move
 {
     unsigned int x, y;
 
    
-        printf("Enter row #(1-n): ");
-        scanf("%u", &x);
+        printf("Enter row #(1-n): "); //The player choose the row where he want's to place the element
+        scanf("%u", &x); 
         x--;
 
-        printf("Enter column #(1-n): ");
+        printf("Enter column #(1-n): "); //The player choose the column where he want's to plave the element 
         scanf("%u", &y);
         y--;
 
-        if(board[x][y] != ' ') printf("Invalid move!\n");
+        if(board[x][y] != ' ') printf("Invalid move!\n"); //If the position is occupied
         else
         {
             strcpy(board[x][y], Player);
         } 
 }
 
+
+/***************************************************************************
+ * @brief Allows the computer to make a move (easy level).
+ * 
+ * @param n The size of the board (n x n).
+ * @param board The game board.
+ * @param Computer The character chosen by the computer.
+ **************************************************************************/
 void ComputerMove(unsigned int n, char board[][n], char Computer) //for the easy level decided by the player
 {
     unsigned int x, y;
 
     do{
-        x = rand()%n;
-        y = rand()%n;
+        x = rand()%n; //randomize the line
+        y = rand()%n; //randomize the column
     }while(board[x][y] != ' ');
 
     if(isFreeSpace(n, board)) strcpy(board[x][y], Computer);
@@ -105,6 +168,15 @@ void ComputerMove(unsigned int n, char board[][n], char Computer) //for the easy
     }
 }  
 
+
+/**************************************************************************
+ * @brief Allows the computer to make a move (medium level).
+ * 
+ * @param n The size of the board (n x n).
+ * @param board The game board.
+ * @param Computer The character chosen by the computer.
+ * @param Player The character chosen by the player.
+ **************************************************************************/
 void ComputerMove1(unsigned int n, char board[][n], char Computer, char Player) //for the medium level decided by the player
 {
     unsigned int x, y;
@@ -133,6 +205,14 @@ void ComputerMove1(unsigned int n, char board[][n], char Computer, char Player) 
     ShowTheWinner(n, board, Player, Computer);    
 }
 
+
+/**********************************************************************************************
+ * @brief Checks if there are any free spaces on the board.
+ * 
+ * @param n The size of the board (n x n).
+ * @param board The game board.
+ * @return true if there are free spaces, false otherwise.
+ **********************************************************************************************/
 bool isFreeSpace(unsigned int n, char board[][n]) // checks for the free space in the chart
 {
     for(unsigned int i = 0; i < n; i++)
@@ -143,6 +223,14 @@ bool isFreeSpace(unsigned int n, char board[][n]) // checks for the free space i
     return false; //returns false if the spaces are full
 }
 
+
+/***************************************************************************************
+ * @brief Checks if there is a winner on the board.
+ * 
+ * @param n The size of the board (n x n).
+ * @param board The game board.
+ * @return The character of the winner, or a space character if there is no winner.
+ ***************************************************************************************/
 char checkWinner(unsigned int n, char board[][n]) //checks for the winner
 {
     unsigned int i = 0, j = 0;
@@ -190,15 +278,31 @@ char checkWinner(unsigned int n, char board[][n]) //checks for the winner
     }
 }
 
+
+/***********************************************************************
+*@brief Displays the winner of the round
+*@param n The size of the board(n x n)
+*@param board The game board
+*@param Player The character chosen by the player
+*@param Computer The character chosen by the computer
+************************************************************************/
 void ShowTheWinner(unsigned int n, char board[][n], char Player, char Computer) //finds the winner and desplays it on the console
 {
     char winner = checkWinner(n, board);
-    if(winner == Player) printf("You win!\n"); //player is the winner
-    else if(winner == Computer) printf("Computer wins!\n"); //computer is the winner
+    if(winner == Player) printf("You win!\n"); //if the player is the winner, it shows on the screen
+    else if(winner == Computer) printf("Computer wins!\n"); //if the computer is the winner, it shows on the screen
     else printf("It's a draw!\n");
 }
 
 
+
+/*******************************************************************************************
+*@brief The main function of the program.
+*
+*Prompts the user to configure the game, handles the game loop, and manages game logic.
+*
+*@return 0 on successful execution.
+*********************************************************************************************/
 int main(void)
 {
     unsigned int n;
@@ -231,7 +335,7 @@ int main(void)
 
     if(tolower(Computer) == tolower(Player))
     {
-        Computer = possible_character[(random_index + 1)%length]; // if is the same character, it will choose the next one
+        Computer = possible_character[(random_index + 1)%length]; // if it is the same character as the player's character, it will choose the next one
     }
 
     switch(level)
@@ -293,6 +397,6 @@ int main(void)
 
 
 
-    printf("As a short info about this game, it was made by me, a simple student of the University Politehnica of Bucharest, in the first semester of the first year of college. I hope you enjoyed it! I can tell i enjoyed creating this game, just because I could learn more about programming languages\n");
+ printf("As a short info about this game, it was made by me, @author, a simple student of the University Politehnica of Bucharest, in the first semester of the first year of college. I hope you enjoyed it! I can tell i enjoyed creating this game, just because I could learn more about programming languages\n");
    return 0;
 }
