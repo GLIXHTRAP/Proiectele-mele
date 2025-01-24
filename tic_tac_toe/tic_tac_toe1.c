@@ -1,4 +1,4 @@
-/**
+/************************************************************************************************************************************************************
 *@file tic_tac_toe.c
 *@This is a simple yet entertaining and fun game with multiple levels of difficulty.
 *
@@ -7,8 +7,7 @@
 *
 *@autor Constantin Petru
 *@date 2025-01-18
-*/
-
+*************************************************************************************************************************************************************/
 #include <stdio.h>
 #include <stdlib.h>
 #include <ctype.h>
@@ -17,10 +16,10 @@
 #include <conio.h>
 #include <string.h>
 
-/**
+/**************************************************
 *@struct GameState
 *@brief Structure to store the game state.
-*/
+****************************************************/
 typedef struct
 {
     int level;       /** <- The difficulty level of the game.*/
@@ -95,6 +94,7 @@ void ShowChart(unsigned int n,char board[][n])
     }
     printf("\n");
 }
+
 
 
 /***************************************************************************
