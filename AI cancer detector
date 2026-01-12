@@ -7,10 +7,6 @@ import os
 
 class MRIDataset(Dataset):
     def __init__(self, samples, transform=None):
-        """
-        samples: list of dicts:
-            {"path": "/path/to/volume.nii.gz", "label": int_label}
-        """
         self.samples = samples
         self.transform = transform
 
@@ -21,11 +17,9 @@ class MRIDataset(Dataset):
         s = self.samples[idx]
         img = nib.load(s["path"]).get_fdata().astype(np.float32)
 
-        # normalize per volume
         m, sd = img.mean(), img.std()
         img = (img - m) / (sd + 1e-6)
 
-        # add channel dimension: (1, D, H, W)
         img = np.expand_dims(img, axis=0)
         img = torch.from_numpy(img)
         label = torch.tensor(s["label"], dtype=torch.long)
@@ -62,7 +56,6 @@ class Simple3DNet(nn.Module):
         logits = self.classifier(x)
         return logits
 
-# Example training loop skeleton
 def train_epoch(model, loader, optimizer, device):
     model.train()
     ce = nn.CrossEntropyLoss()
@@ -90,7 +83,6 @@ def eval_epoch(model, loader, device):
             total += labels.size(0)
     return correct / total
 
-# Usage (high-level)
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 model = Simple3DNet(n_classes=3).to(device)
 optimizer = torch.optim.Adam(model.parameters(), lr=1e-4)
