@@ -1,12 +1,8 @@
-CC = g++
-SRC := $(MNIST_ML_ROOT)/KNN/src
-CFLAGS := -std=c++11
-INCLUDE_DIR := $(MNIST_ML_ROOT)/KNN/include/*
-
-all : main
-
-main : $(src)/kmeans.cc 
-	$(CC) $(CFLAGS) $(src)/knn.cc -o main -L$(MNIST_ML_ROOT)/lib/ -I$(INCLUDE_DIR)\ -I$(MNIST_ML_ROOT)/include -ldata
+# Wrapper: constructia se face din Makefile-ul principal (../Makefile).
+all:
+	$(MAKE) -C .. knn
 
 clean:
-	rm main
+	$(MAKE) -C .. clean
+
+.PHONY: all clean

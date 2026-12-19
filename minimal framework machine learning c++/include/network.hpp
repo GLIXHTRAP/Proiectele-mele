@@ -1,31 +1,26 @@
-#ifndef __NETWORK_HPP
-#define __NETWORK_HPP
+#ifndef NETWORK_HPP
+#define NETWORK_HPP
 
 #include "layer.hpp"
-#include "output_layer.hpp"
-#include "input_layer.hpp"
-#include "hidden_layer.hpp"
 #include "data.hpp"
 #include "neuron.hpp"
 #include "common.hpp"
+#include <vector>
 
 class Network: public common_data{
-    private:
-        InputLayer * inputLayer;
-        OutputLayer * outputLayer;
-        std::vector<HiddenLayer *> hiddenLayers;
-        double eta;
-
     public:
-    std::vector<Layer *> layers;
-    double learningRate;
-    double testPerformance;
+        std::vector<Layer *> layers;
+        double learningRate;
+        double testPerformance;
 
-        Network(std::vector<int> spec, int, int, double);
+        // spec = dimensiunile straturilor ascunse; stratul de iesire are numClasses neuroni
+        Network(std::vector<int> spec, int inputSize, int numClasses, double learningRate);
         ~Network();
+        Network(const Network &) = delete;
+        Network &operator=(const Network &) = delete;
 
         std::vector<double> fprop(data *d);
-        double activate(std::vector<double>, std::vector<double>);
+        double activate(const std::vector<double> &weights, const std::vector<double> &input);
         double transfer(double);
         double transferDerivative(double);
         void bprop(data *d);
