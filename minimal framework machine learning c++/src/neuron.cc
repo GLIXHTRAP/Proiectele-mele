@@ -1,19 +1,19 @@
-#include "../include/neuron.hpp"
-#include <random>
+#include "neuron.hpp"
+#include <cstdlib>
 
-double generateRandomNumber(double min, double max){
+static double generateRandomNumber(double min, double max){
     double random = (double) rand() / RAND_MAX;
     return min + random*(max-min);
 }
 
-Neuron::Neuron(int previousLayerSize, int currentLayerSize){
+Neuron::Neuron(int previousLayerSize) : output(0.0), delta(0.0){
     initializeWeights(previousLayerSize);
 }
 
+// previousLayerSize ponderi + 1 pentru bias (ultimul element)
 void Neuron::initializeWeights(int previousLayerSize){
-    std::default_random_engine generator;
-    std::normal_distribution<double> distribution(0.0, 1.0);
-    for(int i = 0; i < previousLayerSize; i++){
+    weights.clear();
+    for(int i = 0; i <= previousLayerSize; i++){
         weights.push_back(generateRandomNumber(-1.0, 1.0));
     }
 }
