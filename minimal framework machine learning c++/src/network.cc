@@ -22,12 +22,18 @@ Network::~Network(){
 }
 
 // weights.back() este bias-ul
-double Network::activate(const std::vector<double> &weights, const std::vector<double> &input){
+double Network::activate(const std::vector<double> &weights, const double *input){
+    size_t n = weights.size() - 1;
+    const double *w = weights.data();
     double activation = weights.back();
-    for(size_t i = 0; i + 1 < weights.size(); i++){
-        activation += weights[i] * input[i];
+    for(size_t i = 0; i < n; i++){
+        activation += w[i] * input[i];
     }
     return activation;
+}
+
+double Network::activate(const std::vector<double> &weights, const std::vector<double> &input){
+    return activate(weights, input.data());
 }
 
 double Network::transfer(double activation){
@@ -39,68 +45,65 @@ double Network::transferDerivative(double output){
 }
 
 std::vector<double> Network::fprop(data *d){
-    std::vector<double> inputs = *d -> get_double_feature_vector();
+    const double *in = d -> get_double_feature_vector() -> data();
     for(size_t i = 0; i < layers.size(); i++){
-        Layer* layer = layers.at(i);
-        std::vector<double> newInputs;
-        for(Neuron *n: layer -> neurons){
-            double activation = this->activate(n->weights, inputs);
-            n -> output = this -> transfer(activation);
-            newInputs.push_back(n->output);
+        bufOut.clear();
+        for(Neuron *n: layers[i] -> neurons){
+            n -> output = this -> transfer(this -> activate(n -> weights, in));
+            bufOut.push_back(n -> output);
         }
-        inputs = newInputs;
+        bufIn.swap(bufOut);   // iesirea acestui strat = intrarea urmatorului
+        in = bufIn.data();
     }
-    return inputs;
+    return bufIn;
 }
 
 void Network::bprop(data *d){
     const std::vector<int> &expected = d -> get_class_vector();
-    for(int i = (int) layers.size() - 1; i >= 0; i--){
-        Layer *layer = layers.at(i);
-        std::vector<double> errors;
-        if(i != (int) layers.size() - 1){
-            for(size_t j = 0; j < layer -> neurons.size(); j++){
-                double error = 0.0;
-                for(Neuron *n: layers.at(i+1) -> neurons)
-                {
-                    error += (n->weights.at(j) * n-> delta);
+    int last = (int) layers.size() - 1;
+    for(int i = last; i >= 0; i--){
+        Layer *layer = layers[i];
+        for(size_t j = 0; j < layer -> neurons.size(); j++){
+            Neuron *n = layer -> neurons[j];
+            double error = 0.0;
+            if(i != last){
+                for(Neuron *next : layers[i+1] -> neurons){
+                    error += next -> weights[j] * next -> delta;
                 }
-                errors.push_back(error);
             }
-        }
-        else{
-            for(size_t j = 0; j < layer->neurons.size(); j++){
-                Neuron *n = layer->neurons.at(j);
-                errors.push_back((double) expected.at(j) - n -> output);
+            else{
+                error = (double) expected.at(j) - n -> output;
             }
-        }
-        for(size_t j = 0; j < layer-> neurons.size(); j++){
-            Neuron *n = layer->neurons.at(j);
-            n -> delta = errors.at(j) * this -> transferDerivative(n->output);
+            n -> delta = error * this -> transferDerivative(n -> output);
         }
     }
 }
 
 void Network::updateWeights(data *d)
 {
-    std::vector<double> inputs = *d -> get_double_feature_vector();
+    const double *in = d -> get_double_feature_vector() -> data();
+    size_t inSize = d -> get_double_feature_vector() -> size();
     for(size_t i = 0; i < layers.size(); i++)
     {
         if(i != 0)
         {
-            inputs.clear();
-            for(Neuron *n : layers.at(i - 1)->neurons)
+            bufIn.clear();
+            for(Neuron *n : layers[i - 1] -> neurons)
             {
-                inputs.push_back(n->output);
+                bufIn.push_back(n -> output);
             }
+            in = bufIn.data();
+            inSize = bufIn.size();
         }
-        for(Neuron *n : layers.at(i)->neurons)
+        for(Neuron *n : layers[i] -> neurons)
         {
-            for(size_t j = 0; j < inputs.size(); j++)
+            double step = this -> learningRate * n -> delta;
+            double *w = n -> weights.data();
+            for(size_t j = 0; j < inSize; j++)
             {
-                n->weights.at(j) += this->learningRate * n->delta * inputs.at(j);
+                w[j] += step * in[j];
             }
-            n->weights.back() += this->learningRate * n->delta;
+            n -> weights.back() += step;
         }
     }
 }
@@ -123,7 +126,8 @@ void Network::train(int numEpochs)
             double tempErrorSum = 0.0;
             for(size_t j = 0; j < outputs.size(); j++)
             {
-                tempErrorSum += pow((double) expected.at(j) - outputs.at(j), 2);
+                double diff = (double) expected.at(j) - outputs.at(j);
+                tempErrorSum += diff * diff;
             }
             sumError += tempErrorSum;
             bprop(d);
@@ -175,8 +179,8 @@ main(int argc, char **argv)
     dh.read_csv(argc > 1 ? argv[1] : "../iris.data", ",");
     dh.set_split_percents(0.7, 0.2, 0.1);  // seturi mici (iris) -> impartire clasica
 #endif
-    dh.normalize();
     dh.split_data();
+    dh.normalize();   // dupa split: normalizeaza doar exemplele folosite (mai putina memorie)
 
     std::vector<int> hiddenLayers = {10};
     Network net(

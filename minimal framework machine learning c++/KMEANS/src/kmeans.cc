@@ -54,11 +54,35 @@ void kmeans::init_clusters_for_each_class(){
     }
 }
 
+// Distanta^2 dintre centroid si punct, cu 4 acumulatori independenti si oprire
+// timpurie: cand suma partiala depaseste deja `limit`, centroidul nu mai poate
+// castiga (termenii sunt >= 0), deci restul nu se mai calculeaza.
+static double squared_distance_limited(const double *c, const uint8_t *p, size_t n, double limit){
+    double s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0;
+    size_t i = 0;
+    while(i < n){
+        size_t end = std::min(n, i + 64);
+        for(; i + 4 <= end; i += 4){
+            double d0 = c[i] - p[i], d1 = c[i+1] - p[i+1], d2 = c[i+2] - p[i+2], d3 = c[i+3] - p[i+3];
+            s0 += d0 * d0; s1 += d1 * d1; s2 += d2 * d2; s3 += d3 * d3;
+        }
+        for(; i < end; i++){
+            double d = c[i] - p[i];
+            s0 += d * d;
+        }
+        if((s0 + s1) + (s2 + s3) >= limit) break;
+    }
+    return (s0 + s1) + (s2 + s3);
+}
+
 int kmeans::nearest_cluster(data *point){
+    const std::vector<uint8_t> *features = point -> get_feature_vector();
     double min_dist = std::numeric_limits<double>::max();
     int best_cluster = 0;
     for(size_t j = 0; j < clusters.size(); j++){
-        double current_dist = euclidean_distance(clusters.at(j) -> centroid, point);
+        const std::vector<double> *centroid = clusters[j] -> centroid;
+        double current_dist = squared_distance_limited(centroid -> data(), features -> data(),
+                                                       std::min(centroid -> size(), features -> size()), min_dist);
         if(current_dist < min_dist){
             min_dist = current_dist;
             best_cluster = (int) j;
@@ -82,12 +106,10 @@ void kmeans::train(){
 }
 
 double kmeans::euclidean_distance(std::vector<double> *centroid, data *point){
-    double dist = 0.0;
-    for(size_t i = 0; i < centroid -> size(); i++){
-        double diff = centroid -> at(i) - (double) point -> get_feature_vector() -> at(i);
-        dist += diff * diff;
-    }
-    return sqrt(dist);
+    const std::vector<uint8_t> *features = point -> get_feature_vector();
+    return sqrt(squared_distance_limited(centroid -> data(), features -> data(),
+                                         std::min(centroid -> size(), features -> size()),
+                                         std::numeric_limits<double>::max()));
 }
 
 double kmeans::evaluate(std::vector<data *> *set){

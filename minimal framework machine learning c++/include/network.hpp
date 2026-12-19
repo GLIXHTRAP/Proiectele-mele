@@ -8,6 +8,9 @@
 #include <vector>
 
 class Network: public common_data{
+    // buffere refolosite intre apeluri (evita alocari la fiecare exemplu)
+    std::vector<double> bufIn, bufOut;
+
     public:
         std::vector<Layer *> layers;
         double learningRate;
@@ -20,6 +23,7 @@ class Network: public common_data{
         Network &operator=(const Network &) = delete;
 
         std::vector<double> fprop(data *d);
+        double activate(const std::vector<double> &weights, const double *input);
         double activate(const std::vector<double> &weights, const std::vector<double> &input);
         double transfer(double);
         double transferDerivative(double);

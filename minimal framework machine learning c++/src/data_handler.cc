@@ -25,47 +25,75 @@ data_handler::~data_handler(){
     delete validation_data;
 }
 
-// Numarul de trasaturi: vectorul uint8 (MNIST) daca exista, altfel cel double (CSV).
-static size_t feature_count(data *d){
-    if(d -> get_feature_vector_size() > 0) return d -> get_feature_vector_size();
-    return d -> get_double_feature_vector_size();
+// Vedere peste trasaturile unui exemplu: vectorul uint8 (MNIST) daca exista,
+// altfel cel double (CSV). Acces direct, fara verificari de limite.
+struct feature_view{
+    const uint8_t *u8;
+    const double *dbl;
+    size_t n;
+    double at(size_t j) const { return u8 ? (double) u8[j] : dbl[j]; }
+};
+
+static feature_view view_of(data *d){
+    feature_view v;
+    if(d -> get_feature_vector_size() > 0){
+        v.u8 = d -> get_feature_vector() -> data();
+        v.dbl = nullptr;
+        v.n = d -> get_feature_vector_size();
+    }
+    else{
+        v.u8 = nullptr;
+        v.dbl = d -> get_double_feature_vector() -> data();
+        v.n = d -> get_double_feature_vector_size();
+    }
+    return v;
 }
 
-static double feature_at(data *d, size_t j){
-    if(d -> get_feature_vector_size() > 0) return (double) d -> get_feature_vector() -> at(j);
-    return d -> get_double_feature_vector() -> at(j);
-}
-
-// Min-max normalizare per trasatura; rezultatul ajunge in double_feature_vector.
+// Min-max normalizare per trasatura. Minimul/maximul se iau peste TOT data_array,
+// dar vectorul normalizat (double, 8 octeti/valoare) se scrie doar pentru
+// exemplele din seturile training/test/validation daca split_data() a fost deja
+// apelat -- altfel (de ex. MNIST complet) ar ocupa ~376 MB degeaba.
 void data_handler::normalize(){
     if(data_array -> empty()) return;
 
-    size_t n = feature_count(data_array -> at(0));
+    feature_view first = view_of(data_array -> at(0));
+    size_t n = first.n;
     std::vector<double> mins(n), maxs(n);
     for(size_t j = 0; j < n; j++){
-        mins[j] = maxs[j] = feature_at(data_array -> at(0), j);
+        mins[j] = maxs[j] = first.at(j);
     }
 
     for(size_t i = 1; i < data_array -> size(); i++){
-        data *d = data_array -> at(i);
-        if(feature_count(d) != n){
+        feature_view v = view_of(data_array -> at(i));
+        if(v.n != n){
             printf("Error: inconsistent feature vector size at example %zu.\n", i);
             exit(1);
         }
         for(size_t j = 0; j < n; j++){
-            double value = feature_at(d, j);
+            double value = v.at(j);
             if(value < mins[j]) mins[j] = value;
             if(value > maxs[j]) maxs[j] = value;
         }
     }
 
-    for(data *d : *data_array){
-        std::vector<double> *normalized = new std::vector<double>();
-        normalized -> reserve(n);
+    std::vector<double> inv_range(n);
+    for(size_t j = 0; j < n; j++) inv_range[j] = maxs[j] - mins[j];
+
+    std::vector<data *> split_sets;
+    std::vector<data *> *targets = data_array;
+    if(!training_data -> empty() || !test_data -> empty() || !validation_data -> empty()){
+        split_sets.insert(split_sets.end(), training_data -> begin(), training_data -> end());
+        split_sets.insert(split_sets.end(), test_data -> begin(), test_data -> end());
+        split_sets.insert(split_sets.end(), validation_data -> begin(), validation_data -> end());
+        targets = &split_sets;
+    }
+
+    for(data *d : *targets){
+        feature_view v = view_of(d);
+        std::vector<double> *normalized = new std::vector<double>(n);
         for(size_t j = 0; j < n; j++){
-            double range = maxs[j] - mins[j];
-            if(range == 0) normalized -> push_back(0.0);
-            else normalized -> push_back((feature_at(d, j) - mins[j]) / range);
+            double range = inv_range[j];
+            (*normalized)[j] = (range == 0) ? 0.0 : (v.at(j) - mins[j]) / range;
         }
         d -> set_double_feature_vector(normalized);
     }
@@ -132,17 +160,15 @@ void data_handler::read_feature_vector(std::string path){
     printf("Done getting Input File Header.\n");
     uint32_t image_size = header[2] * header[3];
 
+    data_array -> reserve(data_array -> size() + header[1]);
     for(uint32_t i = 0; i < header[1]; i++){
         data *d = new data();
-        uint8_t element[1];
-        for(uint32_t j = 0; j < image_size; j++){
-            if(fread(element, sizeof(element), 1, f) == 1){
-                d -> append_to_feature_vector(element[0]);
-            }
-            else{
-                printf("Error Reading from File.\n");
-                exit(1);
-            }
+        // o imagine intreaga dintr-un singur fread (nu octet cu octet)
+        std::vector<uint8_t> *pixels = d -> get_feature_vector();
+        pixels -> resize(image_size);
+        if(fread(pixels -> data(), 1, image_size, f) != image_size){
+            printf("Error Reading from File.\n");
+            exit(1);
         }
         data_array -> push_back(d);
     }
@@ -174,15 +200,13 @@ void data_handler::read_feature_labels(std::string path){
         exit(1);
     }
 
+    std::vector<uint8_t> labels(header[1]);
+    if(fread(labels.data(), 1, labels.size(), f) != labels.size()){
+        printf("Error Reading from File.\n");
+        exit(1);
+    }
     for(uint32_t i = 0; i < header[1]; i++){
-        uint8_t element[1];
-        if(fread(element, sizeof(element), 1, f) == 1){
-            data_array -> at(i) -> set_label(element[0]);
-        }
-        else{
-            printf("Error Reading from File.\n");
-            exit(1);
-        }
+        data_array -> at(i) -> set_label(labels[i]);
     }
     fclose(f);
     printf("Successfully read and stored %u labels.\n", header[1]);

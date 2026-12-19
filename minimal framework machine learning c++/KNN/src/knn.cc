@@ -4,7 +4,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <map>
-#include <utility>
 #include <stdint.h>
 #include "data_handler.hpp"
 
@@ -13,36 +12,65 @@ knn::knn(int val) : k(val){}
 knn::knn() : k(1){}
 knn::~knn(){}
 
-// Cei k vecini cei mai apropiati; partial_sort in loc de scanari repetate
-// (varianta veche sarea peste distante egale si folosea un index vechi).
-void knn::find_knearest(data *query_point){
-    neighbours.clear();
+// Distanta intre doi vectori de octeti, in aritmetica pe intregi (exacta si
+// vectorizabila). Euclid: suma patratelor (radacina nu e nevoie ca sa
+// ordonam vecinii); cu -DMANHATTAN: suma valorilor absolute.
+// Acumulam pe 32 de biti in blocuri de 65536 elemente (nu depasesc 2^32).
+static uint64_t raw_distance(const uint8_t *a, const uint8_t *b, size_t n){
+    uint64_t total = 0;
+    for(size_t base = 0; base < n; base += 65536){
+        size_t end = std::min(n, base + 65536);
+        uint32_t sum = 0;
+        for(size_t i = base; i < end; i++){
+            int diff = (int) a[i] - (int) b[i];
+#ifdef MANHATTAN
+            sum += (uint32_t) (diff < 0 ? -diff : diff);
+#else
+            sum += (uint32_t) (diff * diff);
+#endif
+        }
+        total += sum;
+    }
+    return total;
+}
+
+static double to_distance(uint64_t raw){
+#ifdef MANHATTAN
+    return (double) raw;
+#else
+    return std::sqrt((double) raw);
+#endif
+}
+
+void knn::select_neighbours(data *query_point, std::vector<candidate_t> &scratch,
+                            std::vector<data *> &out) const{
+    out.clear();
     size_t n = training_data -> size();
     size_t kk = std::min<size_t>((size_t) std::max(k, 0), n);
 
-    std::vector<std::pair<double, data *> > dist;
-    dist.reserve(n);
+    const std::vector<uint8_t> *q = query_point -> get_feature_vector();
+    scratch.clear();
+    scratch.reserve(n);
     for(data *candidate : *training_data){
-        double distance = calculate_distance(query_point, candidate);
-        candidate -> set_distance(distance);
-        dist.push_back(std::make_pair(distance, candidate));
+        const std::vector<uint8_t> *c = candidate -> get_feature_vector();
+        if(q -> size() != c -> size()){
+            printf("Error vector size mismatch.\n");
+            exit(1);
+        }
+        scratch.push_back(candidate_t(raw_distance(q -> data(), c -> data(), q -> size()), candidate));
     }
 
-    std::partial_sort(dist.begin(), dist.begin() + kk, dist.end(),
-        [](const std::pair<double, data *> &a, const std::pair<double, data *> &b){
+    std::partial_sort(scratch.begin(), scratch.begin() + kk, scratch.end(),
+        [](const candidate_t &a, const candidate_t &b){
             return a.first < b.first;
         });
 
-    for(size_t i = 0; i < kk; i++) neighbours.push_back(dist[i].second);
+    for(size_t i = 0; i < kk; i++) out.push_back(scratch[i].second);
 }
 
-void knn::set_k(int val){
-    k = val;
-}
-
-int knn::predict(){
+int knn::vote(const std::vector<data *> &nearest){
     std::map <uint8_t, int> class_freq;
-    for(data *neighbour : neighbours){
+    for(data *neighbour : nearest){
         class_freq[neighbour -> get_label()]++;
     }
 
@@ -57,28 +85,50 @@ int knn::predict(){
     return best;
 }
 
+void knn::find_knearest(data *query_point){
+    std::vector<candidate_t> scratch;
+    select_neighbours(query_point, scratch, neighbours);
+    for(data *neighbour : neighbours){
+        neighbour -> set_distance(calculate_distance(query_point, neighbour));
+    }
+}
+
+void knn::set_k(int val){
+    k = val;
+}
+
+int knn::predict(){
+    return vote(neighbours);
+}
+
 // Euclidiana implicit; compileaza cu -DMANHATTAN pentru distanta Manhattan.
 double knn::calculate_distance(data* query_point, data* input){
-    double distance = 0.0;
     if(query_point -> get_feature_vector_size() != input -> get_feature_vector_size()){
         printf("Error vector size mismatch.\n");
         exit(1);
     }
-    const std::vector<uint8_t> *a = query_point -> get_feature_vector();
-    const std::vector<uint8_t> *b = input -> get_feature_vector();
-    for(size_t i = 0; i < a -> size(); i++){
-        double diff = (double) a -> at(i) - (double) b -> at(i);
-#ifdef MANHATTAN
-        distance += std::fabs(diff);
-#else
-        distance += diff * diff;
-#endif
+    return to_distance(raw_distance(query_point -> get_feature_vector() -> data(),
+                                    input -> get_feature_vector() -> data(),
+                                    query_point -> get_feature_vector() -> size()));
+}
+
+// Procentul de exemple din set clasificate corect. Interogarile sunt
+// independente, deci se impart pe fire (OpenMP, daca e activat la compilare).
+double knn::evaluate(std::vector<data *> *set) const{
+    long total = (long) set -> size();
+    long count = 0;
+#pragma omp parallel
+    {
+        std::vector<candidate_t> scratch;
+        std::vector<data *> nearest;
+#pragma omp for reduction(+:count) schedule(static)
+        for(long i = 0; i < total; i++){
+            data *query_point = set -> at(i);
+            select_neighbours(query_point, scratch, nearest);
+            if(vote(nearest) == query_point -> get_label()) count++;
+        }
     }
-#ifdef MANHATTAN
-    return distance;
-#else
-    return std::sqrt(distance);
-#endif
+    return ((double) count * 100.0) / (double) total;
 }
 
 double knn::validate_performance(){
@@ -86,19 +136,7 @@ double knn::validate_performance(){
         printf("Validation set is empty.\n");
         return 0.0;
     }
-    double current_performance = 0;
-    int count = 0;
-    int data_index = 0;
-    for(data *query_point : *validation_data){
-        find_knearest(query_point);
-        int prediction = predict();
-        if(prediction == query_point -> get_label()){
-            count++;
-        }
-        data_index++;
-        printf("Current Performance = %.3f %%\n", ((double)count*100.0)/((double)data_index));
-    }
-    current_performance = ((double)count*100.0)/((double)validation_data->size());
+    double current_performance = evaluate(validation_data);
     printf("Validation Perfomance for K = %d: %.3f %%\n", k, current_performance);
     return current_performance;
 }
@@ -108,14 +146,7 @@ double knn::test_performance(){
         printf("Test set is empty.\n");
         return 0.0;
     }
-    double current_performance = 0;
-    int count = 0;
-    for(data *query_point: *test_data){
-        find_knearest(query_point);
-        int prediction = predict();
-        if(prediction == query_point -> get_label()) count++;
-    }
-    current_performance = ((double)count*100.0)/((double)test_data->size());
+    double current_performance = evaluate(test_data);
     printf("Tested Performance = %.3f %%\n", current_performance);
     return current_performance;
 }

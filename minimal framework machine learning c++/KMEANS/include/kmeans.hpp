@@ -8,6 +8,7 @@
 #include <map>
 #include <vector>
 #include <cstdlib>
+#include <stdint.h>
 #include "data_handler.hpp"
 
 typedef struct cluster{
@@ -40,12 +41,12 @@ typedef struct cluster{
     void add_to_cluster(data *point){
         size_t previous_size = cluster_points->size();
         cluster_points -> push_back(point);
-        for(size_t i = 0; i < centroid -> size(); i++){
-            double value = centroid -> at(i);
-            value *= previous_size;
-            value += point -> get_feature_vector() -> at(i);
-            value /= (double) cluster_points -> size();
-            centroid -> at(i) = value;
+        const uint8_t *p = point -> get_feature_vector() -> data();
+        double *c = centroid -> data();
+        size_t n = centroid -> size();
+        double new_size = (double) cluster_points -> size();
+        for(size_t i = 0; i < n; i++){
+            c[i] = (c[i] * previous_size + p[i]) / new_size;
         }
 
         class_counts[point->get_label()]++;
