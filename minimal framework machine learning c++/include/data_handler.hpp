@@ -1,8 +1,8 @@
-#ifndef __DATA_HANDLER_H
-#define __DATA_HANDLER_H
+#ifndef DATA_HANDLER_HPP
+#define DATA_HANDLER_HPP
 
 #include <fstream>
-#include "stdint.h"
+#include <stdint.h>
 #include "data.hpp"
 #include <vector>
 #include <string>
@@ -20,31 +20,30 @@ class data_handler{
     std::map<uint8_t, int> class_map;
     std::map<std::string, int> classMap;
 
-    const double TRAIN_SET_PERCENT = .1;
-    const double TEST_SET_PERCENT = 0.075;
-    const double VALIDATION_SET_PERCENT = 0.005;
+    double train_set_percent;
+    double test_set_percent;
+    double validation_set_percent;
 
     public:
         data_handler();
         ~data_handler();
+        data_handler(const data_handler &) = delete;
+        data_handler &operator=(const data_handler &) = delete;
 
         void read_csv(std::string path, std::string delimiter);
         void read_feature_vector(std::string path);
         void read_feature_labels(std::string path);
+        void set_split_percents(double train, double test, double validation);
         void split_data();
         void count_classes();
         void normalize();
-       int getClassCount();
-       int getDataArraySize();
-       int getTrainingDataSize();
-       int getTestDataSize();
-       int getValidationSize();
-        uint32_t convert_to_little_endian(const unsigned char* bites);
+
+        // IDX (MNIST) stocheaza intregii in format big-endian.
+        uint32_t convert_to_little_endian(const unsigned char* bytes);
         int get_class_counts();
         std::vector <data *> *get_training_data();
         std::vector <data *> *get_test_data();
-        std::vector <data *> *get_validation_data(); 
-
+        std::vector <data *> *get_validation_data();
 };
 
 #endif

@@ -1,0 +1,152 @@
+#include "kmeans.hpp"
+#include <algorithm>
+#include <cstdio>
+#include <numeric>
+#include <random>
+
+// Ordine aleatoare a indecsilor 0..n-1 (generator comun, ca apelurile
+// succesive sa dea ordini diferite).
+static std::vector<int> shuffled_indexes(size_t n){
+    static std::mt19937 rng(42);
+    std::vector<int> order(n);
+    std::iota(order.begin(), order.end(), 0);
+    std::shuffle(order.begin(), order.end(), rng);
+    return order;
+}
+
+kmeans::kmeans(int k) : num_clusters(k){}
+
+kmeans::~kmeans(){
+    clear_clusters();
+}
+
+void kmeans::clear_clusters(){
+    for(cluster_t *c : clusters) delete c;
+    clusters.clear();
+    used_indexes.clear();
+}
+
+void kmeans::init_clusters(){
+    clear_clusters();
+    if(num_clusters < 1 || (size_t) num_clusters > training_data -> size()){
+        printf("Error: cannot create %d clusters from %zu training examples.\n",
+               num_clusters, training_data -> size());
+        exit(1);
+    }
+    std::vector<int> order = shuffled_indexes(training_data -> size());
+    for(int i = 0; i < num_clusters; i++){
+        clusters.push_back(new cluster_t(training_data -> at(order[i])));
+        used_indexes.insert(order[i]);
+    }
+}
+
+// Cate un cluster initial pentru primele num_clusters clase distincte intalnite.
+void kmeans::init_clusters_for_each_class(){
+    clear_clusters();
+    std::unordered_set<int> classes_used;
+    for(size_t i = 0; i < training_data -> size() && (int) clusters.size() < num_clusters; i++){
+        int label = training_data -> at(i) -> get_label();
+        if(classes_used.find(label) == classes_used.end()){
+            clusters.push_back(new cluster_t(training_data -> at(i)));
+            classes_used.insert(label);
+            used_indexes.insert((int) i);
+        }
+    }
+}
+
+int kmeans::nearest_cluster(data *point){
+    double min_dist = std::numeric_limits<double>::max();
+    int best_cluster = 0;
+    for(size_t j = 0; j < clusters.size(); j++){
+        double current_dist = euclidean_distance(clusters.at(j) -> centroid, point);
+        if(current_dist < min_dist){
+            min_dist = current_dist;
+            best_cluster = (int) j;
+        }
+    }
+    return best_cluster;
+}
+
+void kmeans::train(){
+    if(clusters.empty()){
+        printf("Error: call init_clusters() before train().\n");
+        exit(1);
+    }
+    std::vector<int> order = shuffled_indexes(training_data -> size());
+    for(int index : order){
+        if(used_indexes.find(index) != used_indexes.end()) continue;
+        data *point = training_data -> at(index);
+        clusters.at(nearest_cluster(point)) -> add_to_cluster(point);
+        used_indexes.insert(index);
+    }
+}
+
+double kmeans::euclidean_distance(std::vector<double> *centroid, data *point){
+    double dist = 0.0;
+    for(size_t i = 0; i < centroid -> size(); i++){
+        double diff = centroid -> at(i) - (double) point -> get_feature_vector() -> at(i);
+        dist += diff * diff;
+    }
+    return sqrt(dist);
+}
+
+double kmeans::evaluate(std::vector<data *> *set){
+    if(clusters.empty()){
+        printf("Error: no clusters; call init_clusters() and train() first.\n");
+        exit(1);
+    }
+    if(set -> empty()) return 0.0;
+    double num_correct = 0.0;
+    for(data *query_point : *set){
+        int best_cluster = nearest_cluster(query_point);
+        if(clusters.at(best_cluster) -> most_frequent_class == query_point -> get_label()) num_correct++;
+    }
+    return 100.0 * (num_correct / (double) set -> size());
+}
+
+double kmeans::validate(){
+    return evaluate(validation_data);
+}
+
+double kmeans::test(){
+    return evaluate(test_data);
+}
+
+// Exemplu: ./bin/kmeans [imagini-idx etichete-idx]
+int main(int argc, char **argv){
+    data_handler dh;
+    dh.read_feature_vector(argc > 1 ? argv[1] : "../train-images-idx3-ubyte");
+    dh.read_feature_labels(argc > 2 ? argv[2] : "../train-labels-idx1-ubyte");
+    dh.split_data();
+    dh.count_classes();
+
+    double performance = 0.0;
+    double best_performance = 0.0;
+    int best_k = dh.get_class_counts();
+    for(int k = dh.get_class_counts(); k < dh.get_training_data()->size()*0.1; k++){
+        kmeans km(k);
+        km.set_training_data(dh.get_training_data());
+        km.set_test_data(dh.get_test_data());
+        km.set_validation_data(dh.get_validation_data());
+
+        km.init_clusters();
+        km.train();
+        performance = km.validate();
+        printf("Current Performance @ K = %d: %.2f\n", k, performance);
+        if(performance > best_performance){
+            best_performance = performance;
+            best_k = k;
+        }
+    }
+
+    kmeans km(best_k);
+    km.set_training_data(dh.get_training_data());
+    km.set_test_data(dh.get_test_data());
+    km.set_validation_data(dh.get_validation_data());
+
+    km.init_clusters();
+    km.train();
+    performance = km.test();
+    printf("Tested Performance @ K = %d: %.2f\n", best_k, performance);
+    return 0;
+}
